@@ -4,6 +4,12 @@ version = 1
 REPO_URL = "https://github.com/idaholab/Malcolm"
 REPO_BRANCH = "main"
 
+# The administrator account. These are the defaults; malcolm-test sets AUTH_USERNAME and AUTH_PASSWORD
+#   from MALCOLM_AUTH_USERNAME and MALCOLM_AUTH_PASSWORD. Don't use them in production.
+AUTH_METHOD = 'basic'
+AUTH_USERNAME = 'maltest'
+AUTH_PASSWORD = 'M@lc0lm!'
+
 ARKIME_ALLOW_WISE_GUI_CONFIG = "false"
 ARKIME_EXPOSE_WISE_GUI = "true"
 ARKIME_WISE_SERVICE_URL = "http://arkime:8081"
@@ -81,7 +87,6 @@ OPENSEARCH_SECONDARY_URL = ""
 OPENSEARCH_SNAPSHOT_PATH = ""
 OPENSEARCH_SSL_VERIFY = "false"
 OPENSEARCH_URL = "https://opensearch:9200"
-ORCH_MODE = ""
 PCAP_PATH = ""
 PGID = ""
 PIPELINE_ENABLED = "true"
@@ -162,7 +167,6 @@ JQ_FILE="$(mktemp --suffix=.jq)"
 
 python3 ./scripts/install.py --verbose "${DEBUG}" --configure --defaults --non-interactive --export-malcolm-config-file "${SETTINGS_FILE}" || exit 1
 
-[[ "${RUNTIME}" == "kubernetes" ]] && ORCH_MODE=KUBERNETES || ORCH_MODE=DOCKER_COMPOSE
 ( [[ "${ZEEK_INTEL_ON_STARTUP:-false}" == "true" ]] || [[ -n "${ZEEK_INTEL_CRON_EXPRESSION}" ]] ) && ZEEK_INTEL=true || ZEEK_INTEL=false
 ( [[ -z "${OPENSEARCH_PATH}" ]] || [[ -z "${OPENSEARCH_SNAPSHOT_PATH}" ]] || [[ -z "${FILESCAN_PATH}" ]] || [[ -z "${PCAP_PATH}" ]] || [[ -z "${SURICATA_PATH}" ]] || [[ -z "${ZEEK_PATH}" ]] ) && \
   DEFAULT_PATHS=true || DEFAULT_PATHS=false
@@ -206,6 +210,9 @@ tee "${JQ_FILE}" >/dev/null <<EOF
     | .configuration.arkimeFreeSpaceG = "${DELETE_PCAP_THRESHOLD:-1%}"
     | .configuration.arkimeManagePCAP = ${DELETE_OLD_PCAP:-false}
     | .configuration.arkimeWiseUrl = "${ARKIME_WISE_SERVICE_URL:-http://arkime:8081}"
+    | .configuration.authAdminPassword = \$authPassword
+    | .configuration.authAdminUsername = \$authUsername
+    | .configuration.authMode = \$authMethod
     | .configuration.autoArkime = ${AUTO_ARKIME:-true}
     | .configuration.autoFreq = ${AUTO_FREQ:-true}
     | .configuration.autoOui = ${AUTO_OUI:-true}
@@ -217,7 +224,6 @@ tee "${JQ_FILE}" >/dev/null <<EOF
     | .configuration.containerNetworkName = "${NETWORK_NAME}"
     | .configuration.dashboardsDarkMode = ${DARK_MODE:-true}
     | .configuration.dashboardsUrl = "${DASHBOARDS_URL:-http://dashboards:5601/dashboards}"
-    | .configuration.dockerOrchestrationMode = "${ORCH_MODE}"
     | .configuration.exposeFilebeatTcp = ${FILEBEAT_TCP_EXPOSE:-false}
     | .configuration.exposeLogstash = ${LOGSTASH_EXPOSE:-false}
     | .configuration.exposeOpenSearch = ${OPENSEARCH_EXPOSE:-false}
@@ -334,7 +340,11 @@ tee "${JQ_FILE}" >/dev/null <<EOF
     | .configuration.zeekIntelOffline = ${ZEEK_INTEL_OFFLINE}
 EOF
 
-jq -f "${JQ_FILE}" "${SETTINGS_FILE}" | sponge "${SETTINGS_FILE}"
+# the account is passed with --arg so that any characters in the password are kept as they are
+jq --arg authMethod "${AUTH_METHOD:-basic}" \
+   --arg authUsername "${AUTH_USERNAME:-maltest}" \
+   --arg authPassword "${AUTH_PASSWORD}" \
+   -f "${JQ_FILE}" "${SETTINGS_FILE}" | sponge "${SETTINGS_FILE}"
 
 python3 ./scripts/install.py --verbose "${DEBUG}" --configure --non-interactive --import-malcolm-config-file "${SETTINGS_FILE}" --extra "${EXTRA_ARRAY[@]}" || exit 1
 rm -f "${SETTINGS_FILE}" "${JQ_FILE}"

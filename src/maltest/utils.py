@@ -552,50 +552,18 @@ class MalcolmVM(object):
                 ]
             )
 
-        # MALCOLM_AUTH_PASSWORD is a special case: we need to create the appropriate hashes
-        #   for that value (openssl and htpasswd versions) and set them as
-        #   AUTH_PASSWORD_OPENSSL and AUTH_PASSWORD_HTPASSWD, respectively.
-        # These are the defaults set in 02-auth-setup.toml, don't be stupid and use them in production.
+        # The Malcolm administrator account, set by 01-clone-install.toml in its settings file. These
+        #   are the defaults set there too; don't be stupid and use them in production.
         self.malcolmUsername = self.osEnv.get('MALCOLM_AUTH_USERNAME', 'maltest')
+        self.malcolmPassword = self.osEnv.get('MALCOLM_AUTH_PASSWORD', 'M@lc0lm!')
         self.provisionEnvArgs.extend(
             [
                 '--set',
                 f"env.AUTH_USERNAME={self.malcolmUsername}",
+                '--set',
+                f"env.AUTH_PASSWORD={self.malcolmPassword}",
             ]
         )
-        self.malcolmPassword = self.osEnv.get('MALCOLM_AUTH_PASSWORD', 'M@lc0lm')
-        err, out = mmguero.run_process(
-            ['openssl', 'passwd', '-quiet', '-stdin', '-6'],
-            stdout=True,
-            stderr=False,
-            stdin=self.malcolmPassword,
-            env=self.osEnv,
-            debug=self.debug,
-            logger=self.logger,
-        )
-        if (err == 0) and (len(out) > 0):
-            self.provisionEnvArgs.extend(
-                [
-                    '--set',
-                    f"env.AUTH_PASSWORD_OPENSSL={out[0]}",
-                ]
-            )
-        err, out = mmguero.run_process(
-            ['htpasswd', '-i', '-n', '-B', self.malcolmUsername],
-            stdout=True,
-            stderr=False,
-            stdin=self.malcolmPassword,
-            env=self.osEnv,
-            debug=self.debug,
-            logger=self.logger,
-        )
-        if (err == 0) and (len(out) > 0) and (pwVals := out[0].split(':')) and (len(pwVals) >= 2):
-            self.provisionEnvArgs.extend(
-                [
-                    '--set',
-                    f"env.AUTH_PASSWORD_HTPASSWD={pwVals[1]}",
-                ]
-            )
 
     def __del__(self):
         """
